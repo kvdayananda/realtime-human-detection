@@ -1,3 +1,4 @@
+import argparse
 import cv2
 import time
 from pathlib import Path
@@ -6,6 +7,14 @@ import mediapipe as mp
 
 
 def main():
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--person-conf", type=float, default=0.35)
+    parser.add_argument("--face-conf", type=float, default=0.5)
+    parser.add_argument("--face-model", type=int, choices=[0, 1], default=0,
+                        help="0 for short range, 1 for full range")
+    args = parser.parse_args()
+    if not (0 < args.person_conf <= 1 and 0 < args.face_conf <= 1):
+        parser.error("Confidence must be in (0, 1]")
     base_dir = Path(__file__).resolve().parent.parent
     model_path = base_dir / "models" / "yolo11n.pt"
 
@@ -15,8 +24,8 @@ def main():
     # Initialize MediaPipe face detector
     mp_face = mp.solutions.face_detection
     face_detector = mp_face.FaceDetection(
-        model_selection=0,
-        min_detection_confidence=0.5
+        model_selection=args.face_model,
+        min_detection_confidence=args.face_conf
     )
 
     cap = cv2.VideoCapture(0, cv2.CAP_DSHOW)
@@ -44,18 +53,24 @@ def main():
                 print("Failed to capture webcam frame.")
                 break
 
+            # Detect visible faces
+            rgb_frame = cv2.cvtColor(
+                frame, cv2.COLOR_BGR2RGB
+            )
+
+            face_results = face_detector.process(rgb_frame)
             # Detect and track multiple people
             results = model.track(
-    		source=frame,
-    		persist=True,
-    		classes=[0],
-    		conf=0.35,
-    		imgsz=640,
-    		device="cpu",
-    		tracker="bytetrack.yaml",
-    		max_det=100,
-    		verbose=False
-	)
+                source=frame,
+                persist=True,
+                classes=[0],
+                conf=args.person_conf,
+                imgsz=640,
+                device="cpu",
+                tracker="bytetrack.yaml",
+                max_det=100,
+                verbose=False
+            )
 
             person_count = 0
 
@@ -97,12 +112,6 @@ def main():
                         2
                     )
 
-            # Detect visible faces
-            rgb_frame = cv2.cvtColor(
-                frame, cv2.COLOR_BGR2RGB
-            )
-
-            face_results = face_detector.process(rgb_frame)
             face_count = 0
 
             if face_results.detections:

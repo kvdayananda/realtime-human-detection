@@ -22,3 +22,7 @@ mediapipe>=0.10.0
 # Scientific Computing & Data Structures (Pinned for MediaPipe & ONNX compatibility)
 numpy>=1.23.0,<2.0.0
 protobuf>=4.25.3,<5.0.0
+
+# Classifier training and validation
+scikit-learn>=1.3
+safetensors>=0.4

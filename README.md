@@ -1,10 +1,12 @@
 # FitRange Mirror: Real-Time Multi-Model AI Vision Subsystem
 
+[Unified benchmark and results](BENCHMARK.md) · [Default report](benchmarks/default.json) · [Nano report](benchmarks/nano.json)
+
 Welcome to the **FitRange Mirror** Computer Vision repository. This project provides an edge-deployable, multi-model vision pipeline for smart fitness mirrors, workout form analysis, and real-time biometric tracking.
 
 The system coordinates three decoupled neural network components:
-1. **Human Detection:** Real-time person localization and bounding box regression via **YOLO11n ONNX**.
-2. **Human Instance Segmentation:** Sub-pixel body contour boundary extraction, polygon contours, and full-resolution silhouette binary masks via **YOLO11n-seg ONNX**.
+1. **Human Detection:** Real-time person localization and bounding box regression via **YOLO11s ONNX** or **YOLO11n ONNX**.
+2. **Human Instance Segmentation:** Sub-pixel body contour boundary extraction, polygon contours, and full-resolution silhouette binary masks via **YOLO11s-seg ONNX** or **YOLO11n-seg ONNX**.
 3. **Human Pose Estimation:** 33 full-body anatomical 3D keypoint tracking ($x, y, z$, visibility, presence) in 2D pixel, normalized 3D, and metric world coordinates via the official **Google MediaPipe Tasks Vision API (BlazePose GHUM 3D)**.
 
 ---
@@ -40,8 +42,8 @@ graph TD
 ```
 realtime-human-detection-main/
 ├── ai/
-│   ├── detection/           # Human Detection (YOLO11n PyTorch & ONNX Runtime)
-│   ├── segmentation/        # Human Instance Segmentation (YOLO11n-seg PyTorch & ONNX Runtime)
+│   ├── detection/           # Human Detection (YOLO11 PyTorch & ONNX Runtime)
+│   ├── segmentation/        # Human Instance Segmentation (YOLO11-seg PyTorch & ONNX Runtime)
 │   ├── pose/                # Pose Estimation (MediaPipe Tasks Vision API BlazePose)
 │   ├── pipeline/            # Integrated FitRangeMirrorPipeline & real-time CLI runner
 │   └── evaluation/          # Comprehensive evaluation & condition validation suite

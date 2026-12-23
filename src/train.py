@@ -1,3 +1,4 @@
+import argparse
 from pathlib import Path
 import json
 import random
@@ -7,12 +8,9 @@ import torch
 import torch.nn as nn
 from torch.utils.data import DataLoader, Subset
 from torchvision import datasets, transforms, models
-from sklearn.model_selection import train_test_split
+from evaluation import split_samples, tune, metrics
 from sklearn.metrics import (
     accuracy_score,
-    precision_score,
-    recall_score,
-    f1_score,
     classification_report,
 )
 from safetensors.torch import save_file
@@ -22,23 +20,28 @@ from safetensors.torch import save_file
 # Configuration
 # --------------------------------------------------
 
+parser = argparse.ArgumentParser()
+parser.add_argument("--baseline", action="store_true",
+                    help="Repeat the original training recipe on the cleaned split")
+baseline = parser.parse_args().baseline
+
 PROJECT_DIR = Path(__file__).resolve().parent.parent
 DATA_DIR = PROJECT_DIR / "dataset" / "human detection dataset"
-MODEL_DIR = PROJECT_DIR / "models"
+MODEL_DIR = PROJECT_DIR / "runs" / ("resnet_baseline" if baseline else "resnet_candidate")
 
 MODEL_DIR.mkdir(parents=True, exist_ok=True)
 
 SEED = 42
 IMAGE_SIZE = 224
 BATCH_SIZE = 8
-EPOCHS = 8
+EPOCHS = 8 if baseline else 15
 LEARNING_RATE = 0.0001
 
 random.seed(SEED)
 np.random.seed(SEED)
 torch.manual_seed(SEED)
 
-DEVICE = torch.device("cpu")
+DEVICE = torch.device("cuda" if torch.cuda.is_available() else "cpu")
 
 print(f"Device: {DEVICE}")
 print(f"Dataset: {DATA_DIR}")
@@ -50,6 +53,8 @@ print(f"Dataset: {DATA_DIR}")
 
 train_transform = transforms.Compose([
     transforms.Resize((IMAGE_SIZE, IMAGE_SIZE)),
+    transforms.ColorJitter(brightness=0.2, contrast=0.2, saturation=0.1)
+    if not baseline else nn.Identity(),
     transforms.RandomHorizontalFlip(p=0.5),
     transforms.ToTensor(),
     transforms.Normalize(
@@ -74,7 +79,7 @@ eval_transform = transforms.Compose([
 
 base_dataset = datasets.ImageFolder(DATA_DIR)
 
-if len(base_dataset.classes) != 2:
+if base_dataset.classes != ["0", "1"]:
     raise ValueError(
         f"Expected two classes, found: {base_dataset.classes}"
     )
@@ -83,22 +88,7 @@ print("\nClass mapping:")
 for index, name in enumerate(base_dataset.classes):
     print(f"  {index}: {name}")
 
-targets = np.array(base_dataset.targets)
-indices = np.arange(len(base_dataset))
-
-train_indices, temp_indices = train_test_split(
-    indices,
-    test_size=0.30,
-    random_state=SEED,
-    stratify=targets,
-)
-
-val_indices, test_indices = train_test_split(
-    temp_indices,
-    test_size=0.50,
-    random_state=SEED,
-    stratify=targets[temp_indices],
-)
+train_indices, val_indices, test_indices = split_samples(base_dataset.samples, SEED)
 
 print("\nDataset split:")
 print(f"  Training:   {len(train_indices)}")
@@ -119,21 +109,21 @@ eval_dataset = datasets.ImageFolder(
 )
 
 train_loader = DataLoader(
-    Subset(train_dataset, train_indices.tolist()),
+    Subset(train_dataset, train_indices),
     batch_size=BATCH_SIZE,
     shuffle=True,
     num_workers=0,
 )
 
 val_loader = DataLoader(
-    Subset(eval_dataset, val_indices.tolist()),
+    Subset(eval_dataset, val_indices),
     batch_size=BATCH_SIZE,
     shuffle=False,
     num_workers=0,
 )
 
 test_loader = DataLoader(
-    Subset(eval_dataset, test_indices.tolist()),
+    Subset(eval_dataset, test_indices),
     batch_size=BATCH_SIZE,
     shuffle=False,
     num_workers=0,
@@ -159,16 +149,19 @@ except Exception as error:
 for parameter in model.parameters():
     parameter.requires_grad = False
 
-# Train only the final classification layer.
+# Warm up the new head before fine-tuning the last residual block.
 model.fc = nn.Linear(model.fc.in_features, 2)
 model = model.to(DEVICE)
 
 criterion = nn.CrossEntropyLoss()
 
-optimizer = torch.optim.Adam(
-    model.fc.parameters(),
-    lr=LEARNING_RATE,
-)
+if baseline:
+    optimizer = torch.optim.Adam(model.fc.parameters(), lr=LEARNING_RATE)
+else:
+    optimizer = torch.optim.AdamW(
+        [{"params": model.fc.parameters(), "lr": LEARNING_RATE * 5},
+         {"params": model.layer4.parameters(), "lr": LEARNING_RATE / 5}],
+    )
 
 
 # --------------------------------------------------
@@ -179,7 +172,7 @@ def evaluate(loader):
     model.eval()
 
     all_labels = []
-    all_predictions = []
+    scores = []
     total_loss = 0.0
 
     with torch.no_grad():
@@ -190,20 +183,20 @@ def evaluate(loader):
             outputs = model(images)
             loss = criterion(outputs, labels)
 
-            predictions = outputs.argmax(dim=1)
+            probabilities = outputs.softmax(dim=1)[:, 1]
 
             total_loss += loss.item() * images.size(0)
 
             all_labels.extend(labels.cpu().tolist())
-            all_predictions.extend(predictions.cpu().tolist())
+            scores.extend(probabilities.cpu().tolist())
 
     average_loss = total_loss / len(loader.dataset)
 
     accuracy = accuracy_score(
-        all_labels, all_predictions
+        all_labels, [int(p >= 0.5) for p in scores]
     )
 
-    return average_loss, accuracy, all_labels, all_predictions
+    return average_loss, accuracy, all_labels, scores
 
 
 # --------------------------------------------------
@@ -218,7 +211,13 @@ epochs_without_improvement = 0
 print("\nStarting training...\n")
 
 for epoch in range(EPOCHS):
+    if not baseline and epoch == 2:
+        model.layer4.requires_grad_(True)
     model.train()
+    # Keep pretrained running statistics stable with small batches.
+    for module in model.modules():
+        if not baseline and isinstance(module, nn.BatchNorm2d):
+            module.eval()
 
     running_loss = 0.0
 
@@ -272,11 +271,16 @@ for epoch in range(EPOCHS):
 if best_weights is None:
     raise RuntimeError("Training did not produce model weights.")
 
+model.load_state_dict(best_weights)
+_, _, val_labels, val_scores = evaluate(val_loader)
+threshold = tune(val_labels, val_scores, 0.5)
+
 weights_path = MODEL_DIR / "human_classifier.safetensors"
 
 save_file(best_weights, str(weights_path))
 
 config = {
+    "positive_threshold": threshold,
     "architecture": "resnet18",
     "num_classes": 2,
     "class_to_idx": base_dataset.class_to_idx,
@@ -298,9 +302,11 @@ with open(config_path, "w", encoding="utf-8") as file:
 # Test best model
 # --------------------------------------------------
 
-model.load_state_dict(best_weights)
-
-test_loss, test_accuracy, y_true, y_pred = evaluate(test_loader)
+test_loss, _, y_true, scores = evaluate(test_loader)
+y_pred = [int(p >= threshold) for p in scores]
+test_accuracy = accuracy_score(y_true, y_pred)
+print("Default threshold:", metrics(y_true, scores, 0.5))
+print("Validation threshold:", threshold, metrics(y_true, scores, threshold))
 
 print("\nFinal test results")
 print("-" * 40)

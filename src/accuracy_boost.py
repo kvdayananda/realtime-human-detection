@@ -58,14 +58,14 @@ def split_fingerprint(data, groups):
     return digest.hexdigest()
 
 
-def score_detector(model, paths, size, device="cpu", batch=8):
+def score_detector(model, paths, size, device="cpu", batch=8, augment=False):
     """Score matched square-padded batches for both baseline and candidate."""
     scores = []
     start = time.perf_counter()
     for offset in range(0, len(paths), batch):
         chunk = paths[offset:offset + batch]
         results = model.predict(source=[str(p) for p in chunk], classes=[0], conf=0.05,
-                                imgsz=size, rect=False, device=device, max_det=100,
+                                imgsz=size, rect=False, device=device, max_det=100, augment=augment,
                                 verbose=False)
         if len(results) != len(chunk):
             raise ValueError("Detector returned the wrong number of results")

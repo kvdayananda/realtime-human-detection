@@ -1,0 +1,100 @@
+{
+  "scope": "Still-image folder-label agreement only; no box, count, face, tracking or webcam metrics.",
+  "seed": 42,
+  "detector_batch": 8,
+  "detector_rect": false,
+  "split": {
+    "train": 641,
+    "validation": 138,
+    "test": 138,
+    "sha256": "21905d3ee98ee4bdc41489f03a5e90a32c711de88b30108fc97a82ee339e9b08"
+  },
+  "weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "versions": {
+    "torch": "2.16.0+cpu",
+    "torchvision": "0.29.2+cpu",
+    "ultralytics": "8.4.263"
+  },
+  "validation": {
+    "detector": {
+      "imgsz": 640,
+      "threshold": 0.2,
+      "metrics": {
+        "accuracy": 0.9492753623188406,
+        "precision": 1.0,
+        "recall": 0.9166666666666666,
+        "f1": 0.9565217391304348,
+        "tp": 77,
+        "tn": 54,
+        "fp": 0,
+        "fn": 7
+      }
+    },
+    "presence": {
+      "imgsz": 640,
+      "alpha": 0.25,
+      "C": 0.1,
+      "threshold": 0.3,
+      "metrics": {
+        "accuracy": 0.9637681159420289,
+        "precision": 1.0,
+        "recall": 0.9404761904761905,
+        "f1": 0.9693251533742331,
+        "tp": 79,
+        "tn": 54,
+        "fp": 0,
+        "fn": 5
+      }
+    }
+  },
+  "test": {
+    "yolo_640_025": {
+      "accuracy": 0.9710144927536232,
+      "precision": 1.0,
+      "recall": 0.9523809523809523,
+      "f1": 0.975609756097561,
+      "tp": 80,
+      "tn": 54,
+      "fp": 0,
+      "fn": 4
+    },
+    "yolo_640_035": {
+      "accuracy": 0.9710144927536232,
+      "precision": 1.0,
+      "recall": 0.9523809523809523,
+      "f1": 0.975609756097561,
+      "tp": 80,
+      "tn": 54,
+      "fp": 0,
+      "fn": 4
+    },
+    "selected_detector": {
+      "accuracy": 0.9710144927536232,
+      "precision": 1.0,
+      "recall": 0.9523809523809523,
+      "f1": 0.975609756097561,
+      "tp": 80,
+      "tn": 54,
+      "fp": 0,
+      "fn": 4
+    },
+    "selected_presence": {
+      "accuracy": 0.9637681159420289,
+      "precision": 0.9876543209876543,
+      "recall": 0.9523809523809523,
+      "f1": 0.9696969696969697,
+      "tp": 80,
+      "tn": 53,
+      "fp": 1,
+      "fn": 4
+    }
+  },
+  "elapsed_seconds": {
+    "validation_yolo_640": 56.84,
+    "validation_yolo_960": 151.62,
+    "training_features": 68.92,
+    "validation_features": 21.12,
+    "test_yolo_640": 73.58,
+    "test_features": 22.06
+  }
+}

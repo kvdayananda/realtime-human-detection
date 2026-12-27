@@ -1,0 +1,16 @@
+{
+  "method": "64-bit difference hash, Hamming distance <=4 across exact-deduplicated splits; candidate near-duplicates only, may include false matches; no labels changed",
+  "split_counts": {
+    "train": 641,
+    "validation": 138,
+    "test": 138
+  },
+  "cross_split_candidate_pairs": {
+    "train / validation": 6,
+    "test / train": 7,
+    "test / validation": 2
+  },
+  "opposite_folder_label_pairs": {
+    "test / validation": 1
+  }
+}

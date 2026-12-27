@@ -93,3 +93,27 @@ hash. Treat those pairs as a review queue, not definitive label errors.
 Exact duplicate/conflict removal cannot establish independence of
 similar images or camera sessions; use a separate session-level test
 with reviewed labels and bounding boxes for stronger evidence.
+
+### Measured offline results (27 December 2026)
+
+Run: `runs/accuracy_boost_20261227/report.json`. Code at the measured
+offline benchmark revision: `3ffffa2`. CPU; exact same 138-image test set
+for all rows below. The original 93.81% full-folder report used a different
+evaluation scope, so it cannot be subtracted from these results to claim
+an accuracy gain.
+
+| Method | Correct / 138 | Accuracy | Precision | Recall | False positives | Missed positives |
+|---|---:|---:|---:|---:|---:|---:|
+| YOLO 640px, confidence 0.35 (original default) | 134 | 97.10% | 100.00% | 95.24% | 0 | 4 |
+| YOLO 640px, confidence 0.25 | 134 | 97.10% | 100.00% | 95.24% | 0 | 4 |
+| Validation-selected YOLO 640px, confidence 0.20 | 134 | 97.10% | 100.00% | 95.24% | 0 | 4 |
+| Validation-selected YOLO + learned presence head | 133 | 96.38% | 98.77% | 95.24% | 1 | 4 |
+
+The learned head performed better on validation (96.38% vs 94.93%) but
+worse on the held-out test. The saved `presence_recipe.json` is therefore
+experimental, not the recommended replacement. Keep the shipped YOLO
+weights and original webcam defaults. The difference-hash audit identified
+15 candidate near-duplicate cross-split pairs (7 train/test, 2
+validation/test); this is a limitation of the current benchmark. Review
+camera-session separation and actual detection annotations before making
+a deployment claim.

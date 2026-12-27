@@ -8,7 +8,6 @@ from __future__ import annotations
 import argparse
 import hashlib
 import json
-import math
 import time
 from pathlib import Path
 
@@ -17,7 +16,7 @@ from evaluation import metrics, split_samples, tune
 ROOT = Path(__file__).resolve().parents[1]
 DATA = ROOT / "dataset" / "human detection dataset"
 WEIGHTS = ROOT / "models" / "yolo11n.pt"
-BACKBONE = "ResNet18_Weights.IMAGENET1K_V1"
+BACKBONE = "shipped-yolo11n:pooled-layers-4-6-10:256px"
 SIZES = (640, 960)
 DEFAULT_THRESHOLD = 0.35
 
@@ -59,37 +58,37 @@ def split_fingerprint(data, groups):
     return digest.hexdigest()
 
 
-def score_detector(model, paths, size, device="cpu"):
-    """Use a single-image prediction, matching camera inference shape behavior."""
+def score_detector(model, paths, size, device="cpu", batch=8):
+    """Score matched square-padded batches for both baseline and candidate."""
     scores = []
     start = time.perf_counter()
-    for i, path in enumerate(paths, 1):
-        result = model.predict(source=str(path), classes=[0], conf=0.05,
-                               imgsz=size, device=device, max_det=100,
-                               verbose=False)[0]
-        boxes = result.boxes
-        scores.append(max(boxes.conf.tolist(), default=0.0) if boxes is not None else 0.0)
-        if i % 20 == 0 or i == len(paths):
-            print(f"YOLO {size}: {i}/{len(paths)}", flush=True)
+    for offset in range(0, len(paths), batch):
+        chunk = paths[offset:offset + batch]
+        results = model.predict(source=[str(p) for p in chunk], classes=[0], conf=0.05,
+                                imgsz=size, rect=False, device=device, max_det=100,
+                                verbose=False)
+        if len(results) != len(chunk):
+            raise ValueError("Detector returned the wrong number of results")
+        for result in results:
+            boxes = result.boxes
+            scores.append(max(boxes.conf.tolist(), default=0.0) if boxes is not None else 0.0)
+        if offset % (batch * 5) == 0 or offset + batch >= len(paths):
+            print(f"YOLO {size}: {min(offset + batch, len(paths))}/{len(paths)}", flush=True)
     return scores, time.perf_counter() - start
 
 
 def backbone(device):
-    import torch
-    from torchvision import models, transforms
+    from ultralytics import YOLO
+    from torchvision import transforms
     from torchvision.transforms import InterpolationMode
 
-    weights = models.ResNet18_Weights.IMAGENET1K_V1
-    model = models.resnet18(weights=weights)
-    model.fc = torch.nn.Identity()
-    model.eval().to(device)
-    # Preserve the full field of view; the standard center crop may remove
-    # an off-center person. Use the same preprocessing for all splits.
+    # Extract pooled feature maps from the existing detector backbone.
+    # No external weight downloads and no training on evaluation images.
+    model = YOLO(str(WEIGHTS)).model.float().eval().to(device)
     preprocess = transforms.Compose([
-        transforms.Resize((224, 224), interpolation=InterpolationMode.BILINEAR,
+        transforms.Resize((256, 256), interpolation=InterpolationMode.BILINEAR,
                           antialias=True),
         transforms.ToTensor(),
-        transforms.Normalize([0.485, 0.456, 0.406], [0.229, 0.224, 0.225]),
     ])
     return model, preprocess
 
@@ -108,9 +107,10 @@ def embed(model, preprocess, paths, device, batch=16):
                 with Image.open(path) as image:
                     tensors.append(preprocess(image.convert("RGB")))
             images = torch.stack(tensors).to(device)
-            result.append(model(images).cpu().numpy())
+            vectors = torch.stack(model.predict(images, embed=[4, 6, 10]))
+            result.append(vectors.cpu().numpy())
             if offset % (batch * 5) == 0 or offset + batch >= len(paths):
-                print(f"ResNet features: {min(offset + batch, len(paths))}/{len(paths)}", flush=True)
+                print(f"YOLO backbone features: {min(offset + batch, len(paths))}/{len(paths)}", flush=True)
     return np.concatenate(result), time.perf_counter() - start
 
 
@@ -145,11 +145,12 @@ def main():
     parser.add_argument("--threads", type=int, default=4)
     parser.add_argument("--device", default="cpu", choices=["cpu", "cuda"])
     parser.add_argument("--detector-only", action="store_true")
+    parser.add_argument("--batch", type=int, default=8)
     parser.add_argument("--predict", type=Path, nargs="+", help="Use a saved presence_recipe.json")
     parser.add_argument("--recipe", type=Path, default=ROOT / "runs" / "accuracy_boost" / "presence_recipe.json")
     args = parser.parse_args()
-    if args.threads < 1:
-        parser.error("--threads must be positive")
+    if args.threads < 1 or args.batch < 1:
+        parser.error("--threads and --batch must be positive")
     import torch
     import torchvision
     import ultralytics
@@ -165,7 +166,7 @@ def main():
         if recipe["backbone"] not in (None, BACKBONE):
             raise ValueError("Unknown backbone")
         model = YOLO(str(WEIGHTS))
-        ys, _ = score_detector(model, args.predict, recipe["imgsz"], args.device)
+        ys, _ = score_detector(model, args.predict, recipe["imgsz"], args.device, args.batch)
         if recipe["alpha"]:
             net, transform = backbone(args.device)
             feats, _ = embed(net, transform, args.predict, args.device)
@@ -195,7 +196,7 @@ def main():
     model = YOLO(str(WEIGHTS))
     score_val, times = {}, {}
     for size in SIZES:
-        score_val[size], seconds = score_detector(model, paths(val), size, args.device)
+        score_val[size], seconds = score_detector(model, paths(val), size, args.device, args.batch)
         times[f"validation_yolo_{size}"] = seconds
     det_size, det_threshold, det_val = choice(vl, [(s, score_val[s]) for s in SIZES])
     print("Locked detector:", det_size, det_threshold, det_val, flush=True)
@@ -223,7 +224,7 @@ def main():
     # No changes to the chosen recipes after this point.
     test_scores = {}
     for s in sorted({640, det_size, size}):
-        test_scores[s], duration = score_detector(model, paths(test), s, args.device)
+        test_scores[s], duration = score_detector(model, paths(test), s, args.device, args.batch)
         times[f"test_yolo_{s}"] = duration
     coef = intercept = None
     candidate = test_scores[size]
@@ -240,6 +241,8 @@ def main():
     report = {
         "scope": "Still-image folder-label agreement only; no box, count, face, tracking or webcam metrics.",
         "seed": 42,
+        "detector_batch": args.batch,
+        "detector_rect": False,
         "split": {"train": len(train), "validation": len(val), "test": len(test),
                   "sha256": split_fingerprint(data, [("train", train), ("val", val), ("test", test)])},
         "weights_sha256": weights_digest,

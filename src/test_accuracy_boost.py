@@ -36,9 +36,9 @@ class AccuracyBoostTests(unittest.TestCase):
 
     def test_no_boxes_returns_zero(self):
         model = Mock()
-        model.predict.side_effect = [
-            [Mock(boxes=None)],
-            [Mock(boxes=Mock(conf=Mock(tolist=Mock(return_value=[0.2, 0.8]))))],
+        model.predict.return_value = [
+            Mock(boxes=None),
+            Mock(boxes=Mock(conf=Mock(tolist=Mock(return_value=[0.2, 0.8])))),
         ]
         scores, _ = score_detector(model, ["first.png", "second.png"], 960)
         self.assertEqual(scores, [0, 0.8])

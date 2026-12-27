@@ -58,7 +58,7 @@ Use --face-conf to adjust the cutoff. Press Q to quit.
 ## Accuracy improvement experiment
 
 `src/accuracy_boost.py` compares the original YOLO11n at 640px with a
-960px candidate and an optional learned ResNet-18 presence head. It uses
+960px candidate and an optional learned presence head using the shipped YOLO backbone. It uses
 the same exact-hash-cleaned 70/15/15 split as the earlier evaluation.
 The linear head is fitted only on training images; proposed confidence,
 image size and optional blend with YOLO are selected on validation
@@ -74,9 +74,9 @@ python src/accuracy_boost.py --threads 4
 python src/accuracy_boost.py --recipe runs/accuracy_boost/presence_recipe.json --predict path/to/image.jpg
 ```
 
-The benchmark uses the shipped YOLO weights and, when the combined model
-is requested, the named ImageNet-pretrained ResNet-18 backbone (downloaded
-on first use), with a small newly trained linear head. Pass `--detector-only`
+The benchmark uses matched square-padded batches at both resolutions.
+It uses the shipped YOLO weights and a small newly trained linear head on
+pooled backbone features (no external model download). Pass `--detector-only`
 to skip the learned head. Use a new `--output` directory on each run to
 preserve previous evidence. Accuracy refers to folder-label agreement
 on 138 held-out still images; it does not establish 100% performance,

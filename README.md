@@ -117,3 +117,29 @@ weights and original webcam defaults. The difference-hash audit identified
 validation/test); this is a limitation of the current benchmark. Review
 camera-session separation and actual detection annotations before making
 a deployment claim.
+
+### Additional recall-focused augmentation experiment
+
+Run: `runs/accuracy_tta_20261227.json`. This second candidate reused the
+same split after the first benchmark, so its test result is exploratory
+and is not a new independent evaluation. Native YOLO test-time
+augmentation (scaled and flipped inputs) was locked on validation at
+640px and confidence 0.40 before evaluating the test. Validation accuracy
+increased from 94.93% to 97.10%. On the 138-image test, accuracy tied the
+unaugmented baseline at 97.10% (134/138), with recall 96.43% vs 95.24%.
+It missed three positive images rather than four, but introduced one
+false alarm (precision 98.78% vs 100.00%). This is a recall/precision
+trade-off, not a verified overall accuracy increase. The extra inference
+is slower (312 seconds vs 74 seconds in the measured CPU test).
+Keep the existing webcam defaults unless a separate labeled camera
+benchmark supports a change.
+
+To try the optional recall-focused **still-image** recipe locally:
+
+```sh
+python src/accuracy_boost.py --recipe runs/accuracy_boost_20261227/tta_presence_recipe.json --predict path/to/image.jpg
+```
+
+For further accuracy work, review false negatives and potential label
+conflicts on a development split; collect an entirely new labeled test
+set separated by camera session before claiming a real improvement.

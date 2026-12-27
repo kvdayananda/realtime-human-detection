@@ -166,7 +166,8 @@ def main():
         if recipe["backbone"] not in (None, BACKBONE):
             raise ValueError("Unknown backbone")
         model = YOLO(str(WEIGHTS))
-        ys, _ = score_detector(model, args.predict, recipe["imgsz"], args.device, args.batch)
+        ys, _ = score_detector(model, args.predict, recipe["imgsz"], args.device, args.batch,
+                               augment=bool(recipe.get("augment", False)))
         if recipe["alpha"]:
             net, transform = backbone(args.device)
             feats, _ = embed(net, transform, args.predict, args.device)

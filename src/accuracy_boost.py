@@ -139,6 +139,33 @@ def head_prob(features, coef, intercept):
     return (1.0 / (1.0 + np.exp(-np.clip(z, -700, 700)))).tolist()
 
 
+
+def load_presence_recipe(path):
+    """Read embedded JSON coefficients or a verified Safetensors model export."""
+    path = Path(path)
+    recipe = json.loads(path.read_text(encoding="utf-8"))
+    if "head_weights" in recipe:
+        import numpy as np
+        from safetensors.numpy import load_file
+
+        name = recipe["head_weights"]
+        if not isinstance(name, str) or Path(name).name != name or not name.endswith(".safetensors"):
+            raise ValueError("Invalid model weight filename")
+        weight_path = path.parent / name
+        if sha256(weight_path) != recipe["head_weights_sha256"]:
+            raise ValueError("Learned head weights do not match configuration")
+        tensors = load_file(str(weight_path))
+        if set(tensors) != {"coefficient", "intercept"}:
+            raise ValueError("Unexpected model tensors")
+        coef, intercept = tensors["coefficient"], tensors["intercept"]
+        if (coef.shape != (512,) or intercept.shape != (1,) or
+                not np.isfinite(coef).all() or not np.isfinite(intercept).all()):
+            raise ValueError("Invalid learned head shape or values")
+        recipe["coef"] = coef.tolist()
+        recipe["intercept"] = float(intercept[0])
+    return recipe
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=ROOT / "runs" / "accuracy_boost")
@@ -160,7 +187,7 @@ def main():
     torch.set_num_threads(args.threads)
     torch.manual_seed(42)
     if args.predict:
-        recipe = json.loads(args.recipe.read_text(encoding="utf-8"))
+        recipe = load_presence_recipe(args.recipe)
         if recipe["weights_sha256"] != sha256(WEIGHTS):
             raise ValueError("YOLO weights do not match recipe")
         if recipe["backbone"] not in (None, BACKBONE):

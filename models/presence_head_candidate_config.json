@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "scope": "still-image binary person presence",
+  "weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "imgsz": 640,
+  "alpha": 0.25,
+  "regularization_c": 0.1,
+  "backbone": "shipped-yolo11n:pooled-layers-4-6-10:256px",
+  "threshold": 0.3,
+  "model_status": "experimental: not selected over YOLO on held-out test",
+  "head_weights": "presence_head_candidate.safetensors",
+  "head_weights_sha256": "a7fddbe1dbc6b5e64e5a889d10c8cbe1b3c369f41228be8cf0a8cf1c408bcff1",
+  "test_image_accuracy": 0.9637681159420289,
+  "note": "Requires original models/yolo11n.pt; no bounding boxes, counts or tracking."
+}

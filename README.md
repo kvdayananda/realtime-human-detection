@@ -143,3 +143,36 @@ python src/accuracy_boost.py --recipe runs/accuracy_boost_20261227/tta_presence_
 For further accuracy work, review false negatives and potential label
 conflicts on a development split; collect an entirely new labeled test
 set separated by camera session before claiming a real improvement.
+
+### Model artifacts in models/
+
+The original `human_classifier.safetensors` is the ResNet classifier;
+`human_classifier_config.json` is its configuration (not another model);
+`yolo11n.pt` contains the detector weights. They are unchanged: no
+candidate achieved a higher held-out accuracy and the binary
+folder labels do not provide the bounding-box annotations needed
+to fine-tune the detector properly.
+
+The new measured candidates are now available as actual model artifacts:
+
+- `models/presence_head_candidate.safetensors` contains the 512 trained
+  coefficients and intercept from the offline YOLO-backbone classifier.
+  It is **not** a full ResNet or YOLO checkpoint, and scored 96.38%;
+  use its matching configuration with the shipped YOLO weights.
+- `models/presence_head_candidate_config.json` describes the learned
+  head and verifies its SHA-256 before loading it.
+- `models/yolo11n_recall_candidate.json` is the separate, optional
+  test-time augmentation configuration, not newly trained YOLO weights.
+  It achieved 97.10% exploratory still-image agreement with higher recall
+  but one additional false alarm.
+
+```sh
+python -m pip install safetensors
+python src/accuracy_boost.py --recipe models/presence_head_candidate_config.json --predict path/to/image.jpg
+python src/accuracy_boost.py --recipe models/yolo11n_recall_candidate.json --predict path/to/image.jpg
+```
+
+The Safetensors export is lossless (64-bit floating-point coefficients
+and intercept stored exactly). The original experiment JSON remains
+available in runs/. To recreate the three artifacts without overwriting
+existing files, use `python src/export_presence_models.py --output models_export`.

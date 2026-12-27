@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "scope": "exploratory still-image person presence; not verified for webcam tracking",
+  "weights_sha256": "0ebbc80d4a7680d14987a577cd21342b65ecfd94632bd9a8da63ae6417644ee1",
+  "imgsz": 640,
+  "alpha": 0.0,
+  "backbone": null,
+  "coef": null,
+  "intercept": null,
+  "threshold": 0.4,
+  "augment": true,
+  "model_status": "optional recall-focused still-image inference; not retrained YOLO weights",
+  "test_image_accuracy": 0.9710144927536232,
+  "test_recall": 0.9642857142857143,
+  "test_precision": 0.9878048780487805,
+  "note": "Uses original yolo11n.pt with test-time augmentation. Exploratory repeated split, one additional false alarm."
+}

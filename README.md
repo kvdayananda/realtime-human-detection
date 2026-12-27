@@ -54,3 +54,42 @@ models until benchmarks support replacing them.
 Face detection runs before drawing any overlays. Compare --face-model 0
 (short range) and --face-model 1 (full range) using the same labeled scenes.
 Use --face-conf to adjust the cutoff. Press Q to quit.
+
+## Accuracy improvement experiment
+
+`src/accuracy_boost.py` compares the original YOLO11n at 640px with a
+960px candidate and an optional learned ResNet-18 presence head. It uses
+the same exact-hash-cleaned 70/15/15 split as the earlier evaluation.
+The linear head is fitted only on training images; proposed confidence,
+image size and optional blend with YOLO are selected on validation
+images before the final test is scored. The exported recipe predicts
+whether an image contains a person, not a location or number of people.
+
+```sh
+python -m pip install ultralytics torchvision scikit-learn pillow
+python -m unittest discover -s src -p test_evaluation.py
+python -m unittest discover -s src -p test_accuracy_boost.py
+python src/audit_split.py
+python src/accuracy_boost.py --threads 4
+python src/accuracy_boost.py --recipe runs/accuracy_boost/presence_recipe.json --predict path/to/image.jpg
+```
+
+The benchmark uses the shipped YOLO weights and, when the combined model
+is requested, the named ImageNet-pretrained ResNet-18 backbone (downloaded
+on first use), with a small newly trained linear head. Pass `--detector-only`
+to skip the learned head. Use a new `--output` directory on each run to
+preserve previous evidence. Accuracy refers to folder-label agreement
+on 138 held-out still images; it does not establish 100% performance,
+bounding-box mAP, person count, tracking, or face detection accuracy.
+
+The webcam has an optional `--person-imgsz 960` argument; its default
+resolution and confidence are unchanged. A validated still-image detector
+setting must also be checked against representative webcam recordings for
+latency, missed people, false alarms and track consistency before adopting
+it. A presence classifier must never invent boxes or count people.
+
+The split audit flags candidate near duplicates using a 64-bit difference
+hash. Treat those pairs as a review queue, not definitive label errors.
+Exact duplicate/conflict removal cannot establish independence of
+similar images or camera sessions; use a separate session-level test
+with reviewed labels and bounding boxes for stronger evidence.

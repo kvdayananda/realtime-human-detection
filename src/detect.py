@@ -9,6 +9,8 @@ import mediapipe as mp
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--person-conf", type=float, default=0.35)
+    parser.add_argument("--person-imgsz", type=int, choices=[640, 960], default=640,
+                        help="960 may help small people at a CPU/FPS cost; evaluate first")
     parser.add_argument("--face-conf", type=float, default=0.5)
     parser.add_argument("--face-model", type=int, choices=[0, 1], default=0,
                         help="0 for short range, 1 for full range")
@@ -65,7 +67,7 @@ def main():
                 persist=True,
                 classes=[0],
                 conf=args.person_conf,
-                imgsz=640,
+                imgsz=args.person_imgsz,
                 device="cpu",
                 tracker="bytetrack.yaml",
                 max_det=100,
